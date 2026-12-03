@@ -30,6 +30,75 @@ exit 1
 [tasks."kube:wait-nodes-ready"]
 run = "kubectl wait --for=condition=Ready nodes --all --timeout=180s"
 
+[tasks."kube:cert-manager:apply"]
+description = "Install or upgrade cert-manager, including its CRDs"
+run = '''
+#!/usr/bin/env sh
+set -eu
+
+helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
+  --version v1.21.3 \
+  --namespace cert-manager \
+  --create-namespace \
+  --set crds.enabled=true \
+  --wait \
+  --wait-for-jobs \
+  --timeout 5m
+'''
+
+[tasks."kube:cert-manager:issuers:apply"]
+description = "Configure Let's Encrypt staging and production accounts for Traefik"
+run = '''
+#!/usr/bin/env sh
+set -eu
+
+kubectl apply -f tools/cert-manager/clusterissuers.yaml
+kubectl wait --for=condition=Ready \
+  clusterissuer/letsencrypt-staging \
+  clusterissuer/letsencrypt-production \
+  --timeout=120s
+'''
+
+[tasks."kube:cert-manager:status"]
+description = "Inspect cert-manager deployments and pods"
+run = '''
+#!/usr/bin/env sh
+set -eu
+
+kubectl -n cert-manager get deployments,pods
+kubectl get clusterissuers.cert-manager.io
+'''
+
+[tasks."kube:iria:apply"]
+description = "Deploy a published Iria image (IRIA_IMAGE_TAG; optional IRIA_ISSUER)"
+run = '''
+#!/usr/bin/env sh
+set -eu
+
+: "${IRIA_IMAGE_TAG:?Set IRIA_IMAGE_TAG to a published image tag}"
+issuer="${IRIA_ISSUER:-letsencrypt-staging}"
+case "$issuer" in
+  letsencrypt-staging|letsencrypt-production) ;;
+  *) echo "IRIA_ISSUER must be letsencrypt-staging or letsencrypt-production" >&2; exit 1 ;;
+esac
+
+helm upgrade --install iria charts/iria \
+  --namespace iria \
+  --create-namespace \
+  --set-string image.tag="$IRIA_IMAGE_TAG" \
+  --set-string ingress.issuer="$issuer" \
+  --wait \
+  --timeout 5m
+'''
+
+[tasks."kube:iria:status"]
+run = '''
+#!/usr/bin/env sh
+set -eu
+
+kubectl -n iria get deployments,pods,ingress,certificates
+'''
+
 [tasks."kube:operators:apply"]
 run = '''
 #!/usr/bin/env sh
@@ -409,6 +478,27 @@ run = [
 # Production Tasks (wrappers)
 # These are just guarded entrypoints to kube:* tasks.
 # -----------------------------------------------------------------------------
+
+[tasks."prod:cert-manager:apply"]
+description = "Install or upgrade only cert-manager in production"
+confirm = "Install or upgrade cert-manager and its CRDs in the CURRENT kube context?"
+run = [
+  { task = "kube:cert-manager:apply" },
+]
+
+[tasks."prod:cert-manager:issuers:apply"]
+description = "Configure Let's Encrypt accounts in production"
+confirm = "Apply Let's Encrypt staging and production ClusterIssuers in the CURRENT kube context?"
+run = [
+  { task = "kube:cert-manager:issuers:apply" },
+]
+
+[tasks."prod:iria:apply"]
+description = "Deploy only the Iria web game in production"
+confirm = "Deploy Iria to play.seekeh.cloud in the CURRENT kube context?"
+run = [
+  { task = "kube:iria:apply" },
+]
 
 [tasks."prod:up"]
 confirm = "Apply tools + apps to the CURRENT kube context?"

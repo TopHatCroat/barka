@@ -14,3 +14,6 @@ prod/
 .env.prod
 
 PLAN.md
+
+# Mac
+.DS_Store

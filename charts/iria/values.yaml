@@ -1,0 +1,21 @@
+image:
+  repository: ghcr.io/seekeh/iria-web
+  # Supply the published, versioned image tag when deploying.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Must exist in the iria namespace. Set to [] for anonymous public pulls.
+imagePullSecrets:
+  - name: ghcr-pull
+
+ingress:
+  className: traefik
+  host: play.seekeh.cloud
+  issuer: letsencrypt-staging
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

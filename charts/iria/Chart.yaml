@@ -1,0 +1,5 @@
+apiVersion: v2
+name: iria
+description: Static Godot web export for play.seekeh.cloud
+type: application
+version: 0.1.0
